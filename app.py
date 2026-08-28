@@ -6,12 +6,18 @@ from streamlit_image_coordinates import streamlit_image_coordinates
 st.set_page_config(page_title="Editor Visual", layout="wide")
 st.title("✂️ Editor Visual: Cortar e Juntar")
 
+# --- GERENCIAMENTO DE MEMÓRIA ---
 if 'pedacos' not in st.session_state:
     st.session_state.pedacos = {}
 
 if 'contador_juncao' not in st.session_state:
     st.session_state.contador_juncao = 1
+    
+# Usado para guardar o último clique e impedir que o Streamlit fique em loop
+if 'last_coords' not in st.session_state:
+    st.session_state.last_coords = None
 
+# --- UPLOAD ---
 arquivo_upload = st.file_uploader("Envie sua imagem original", type=["png", "jpg", "jpeg"])
 
 if arquivo_upload is not None and len(st.session_state.pedacos) == 0:
@@ -24,7 +30,7 @@ if len(st.session_state.pedacos) > 0:
     aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"])
     
     # ==========================================
-    # ABA 1: CORTAR (Agora com Clique Direto)
+    # ABA 1: CORTAR (Agora sem erros de Session State)
     # ==========================================
     with aba_cortar:
         col1, col2 = st.columns([1, 2])
@@ -41,17 +47,23 @@ if len(st.session_state.pedacos) > 0:
             
             direcao = st.radio("Direção do corte:", ["Horizontal ↔️ (Cima/Baixo)", "Vertical ↕️ (Esquerda/Direita)"])
             
-            # Caixa de digitação manual do pixel
             posicao_max = altura if "Horizontal" in direcao else largura
-            posicao = st.number_input(
-                "Posição do corte (Clique na imagem ao lado ou digite o pixel):", 
-                min_value=1, 
-                max_value=posicao_max - 1, 
-                value=posicao_max // 2,
-                key="num_pos" # Esta chave conecta o input com o estado do Streamlit
-            )
-                
+            
+            # Checa se o número de corte atual faz sentido para a imagem selecionada. 
+            # Se não existir ou for maior que a imagem (ex: trocou de imagem grande pra pequena), reseta pro meio.
+            if "num_pos" not in st.session_state:
+                st.session_state.num_pos = posicao_max // 2
+            else:
+                st.session_state.num_pos = max(1, min(st.session_state.num_pos, posicao_max - 1))
+            
+            # TRUQUE MÁGICO: Cria um "espaço reservado" para a caixa de input. 
+            # Não desenhamos ela agora para não estourar o erro do Streamlit.
+            placeholder_input = st.empty()
+            
             if st.button("Fazer o Corte!", type="primary"):
+                # Pega a posição diretamente da memória onde o clique salvou
+                posicao = st.session_state.num_pos
+                
                 if "Vertical" in direcao:
                     box1, box2 = (0, 0, posicao, altura), (posicao, 0, largura, altura)
                 else:
@@ -63,30 +75,47 @@ if len(st.session_state.pedacos) > 0:
                 st.session_state.pedacos[f"{nome_selecionado}_A"] = parte1
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = parte2
                 del st.session_state.pedacos[nome_selecionado]
+                
+                # Limpa a memória do último clique para as novas partes
+                st.session_state.last_coords = None 
                 st.rerun()
 
         with col2:
             st.subheader("Pré-visualização (Clique para marcar)")
-            st.caption("👆 Passe o mouse e clique no quadro para posicionar a linha vermelha de corte.")
+            st.caption("👆 Passe o mouse e clique no quadro para posicionar a linha vermelha.")
             
-            # Desenha a linha vermelha na posição atual antes de exibir
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
             
-            if "Vertical" in direcao:
-                draw.line([(posicao, 0), (posicao, altura)], fill="red", width=6)
-            else:
-                draw.line([(0, posicao), (largura, posicao)], fill="red", width=6)
+            # Puxa onde a linha deve ser desenhada
+            posicao_desenho = st.session_state.num_pos
             
-            # Exibe a imagem de forma interativa para capturar o clique
+            if "Vertical" in direcao:
+                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=6)
+            else:
+                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
+            
+            # Processa o clique do usuário na imagem ANTES de desenhar o input de números
             coords = streamlit_image_coordinates(preview, key=f"click_{nome_selecionado}")
             
-            # Se o usuário clicou na imagem, atualiza o valor da caixa de texto e recarrega
-            if coords is not None:
+            # Se o usuário clicou em um lugar novo:
+            if coords is not None and coords != st.session_state.last_coords:
+                st.session_state.last_coords = coords
                 click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
-                if st.session_state.num_pos != click_pos:
-                    st.session_state.num_pos = click_pos
-                    st.rerun()
+                
+                # Salva o novo local do clique na memória e recarrega a página
+                st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
+                st.rerun()
+
+        # Agora sim! Desenhamos o Input de Números preenchendo aquele espaço vazio que deixamos na coluna 1.
+        # Como ele é desenhado por último, ele não dá conflito com a atualização do clique da imagem.
+        with placeholder_input:
+            st.number_input(
+                "Posição do corte (Digite ou clique na imagem):", 
+                min_value=1, 
+                max_value=posicao_max - 1,
+                key="num_pos" # Como tem a mesma chave da memória, ele sincroniza automaticamente.
+            )
 
     # ==========================================
     # ABA 2: JUNTAR (Inalterada)

@@ -27,7 +27,7 @@ aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"]
 with aba_cortar:
     st.subheader("1. Envie a imagem para cortar")
     
-    arquivo_upload = st.file_uploader("Upload da imagem gigante", type=["png", "jpg", "jpeg"], key="up_cortar")
+    arquivo_upload = st.file_uploader("Carregar a imagem", type=["png", "jpg", "jpeg"], key="up_cortar")
 
     if arquivo_upload is not None and arquivo_upload.name != st.session_state.ultimo_upload:
         imagem = Image.open(arquivo_upload).convert("RGBA")
@@ -74,7 +74,7 @@ with aba_cortar:
                 with c2:
                     buf = io.BytesIO()
                     img.save(buf, format="PNG")
-                    st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}", help="Baixar")
+                    st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}", help="Descarregar")
 
         st.divider()
         
@@ -82,7 +82,7 @@ with aba_cortar:
         col1, col2 = st.columns([1, 2])
         
         with col1:
-            st.subheader("Controle")
+            st.subheader("Controlo")
             
             lista_nomes = list(st.session_state.pedacos.keys())
             
@@ -117,20 +117,21 @@ with aba_cortar:
                 parte1 = imagem_atual.crop(box1)
                 parte2 = imagem_atual.crop(box2)
                 
-                # NOMEAÇÃO INFALÍVEL COM CONTADOR GLOBAL
-                nome_corte = f"Corte_{st.session_state.id_corte}"
+                # NOMEAÇÃO SEQUENCIAL PURA (Sem perder nada)
+                nome_p1 = f"Corte_{st.session_state.id_corte}"
                 st.session_state.id_corte += 1
-                nome_resto = "Resto"
+                nome_p2 = f"Corte_{st.session_state.id_corte}"
+                st.session_state.id_corte += 1
                 
-                st.session_state.pedacos[nome_corte] = parte1
-                st.session_state.pedacos[nome_resto] = parte2
+                st.session_state.pedacos[nome_p1] = parte1
+                st.session_state.pedacos[nome_p2] = parte2
                 
-                # Apaga a imagem que acabou de ser cortada (seja a original ou o Resto antigo)
+                # Remove a imagem antiga que acabou de ser cortada
                 if nome_selecionado in st.session_state.pedacos:
                     del st.session_state.pedacos[nome_selecionado]
                 
-                # Deixa o "Resto" selecionado automaticamente para o próximo corte
-                st.session_state.imagem_foco = nome_resto
+                # Mantém o foco na segunda parte para poderes continuar a cortar logo
+                st.session_state.imagem_foco = nome_p2
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
                 st.rerun()
@@ -142,8 +143,8 @@ with aba_cortar:
         with col2:
             st.subheader("Pré-visualização do Corte")
             
-            modo_view = st.radio("Modo de tela:", ["📱 Ajustar pro Celular", "💻 Tamanho Real (100% Preciso)"], horizontal=True)
-            st.caption("👆 Clique no quadro onde deseja cortar.")
+            modo_view = st.radio("Modo de ecrã:", ["📱 Ajustar para Telemóvel", "💻 Tamanho Real (100% Preciso)"], horizontal=True)
+            st.caption("👆 Clica no quadro onde pretendes cortar.")
             
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
@@ -154,7 +155,7 @@ with aba_cortar:
             else:
                 draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=8)
             
-            if "Celular" in modo_view:
+            if "Telemóvel" in modo_view:
                 largura_alvo = 350
                 if largura > largura_alvo:
                     fator = largura_alvo / largura
@@ -188,24 +189,24 @@ with aba_cortar:
 # ==========================================
 with aba_juntar:
     st.subheader("🧩 Juntar Imagens Externas")
-    st.markdown("Faça o upload de **múltiplas imagens** aqui para colá-las em um único arquivo comprido.")
+    st.markdown("Carrega **múltiplas imagens** aqui para as colar num único ficheiro contínuo.")
     
     arquivos_juntar = st.file_uploader(
-        "Selecione as imagens para juntar:", 
+        "Seleciona as imagens para juntar:", 
         type=["png", "jpg", "jpeg"], 
         accept_multiple_files=True, 
         key="up_juntar"
     )
     
     if arquivos_juntar:
-        direcao_juntar = st.radio("Como colar as imagens?", ["Uma embaixo da outra (Tira Vertical)", "Lado a Lado (Horizontal)"])
+        direcao_juntar = st.radio("Como colar as imagens?", ["Uma abaixo da outra (Tira Vertical)", "Lado a Lado (Horizontal)"])
         
         if st.button("Juntar Todas as Imagens!", type="primary"):
             
             arquivos_juntar = sorted(arquivos_juntar, key=lambda x: x.name)
             imagens_juntar = [Image.open(f).convert("RGBA") for f in arquivos_juntar]
             
-            if "embaixo" in direcao_juntar:
+            if "abaixo" in direcao_juntar:
                 w_final = max(img.width for img in imagens_juntar)
                 h_final = sum(img.height for img in imagens_juntar)
                 nova_imagem = Image.new('RGBA', (w_final, h_final), (0, 0, 0, 0))
@@ -222,7 +223,7 @@ with aba_juntar:
                     nova_imagem.paste(img, (x_offset, 0))
                     x_offset += img.width
             
-            st.success("Tira gerada com sucesso! Veja a prévia abaixo e clique para baixar.")
+            st.success("Tira gerada com sucesso! Vê a antevisão abaixo e clica para descarregar.")
             
             largura_preview = min(w_final, 600)
             fator_preview = largura_preview / w_final
@@ -234,7 +235,7 @@ with aba_juntar:
             buf_junta = io.BytesIO()
             nova_imagem.save(buf_junta, format="PNG")
             st.download_button(
-                label="⬇️ Baixar Imagem Completa", 
+                label="⬇️ Descarregar Imagem Completa", 
                 data=buf_junta.getvalue(), 
                 file_name="Tira_Completa_Juntada.png", 
                 mime="image/png",

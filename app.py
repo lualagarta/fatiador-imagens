@@ -4,13 +4,13 @@ import io
 from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.set_page_config(page_title="Editor Visual", layout="wide")
-st.title("Editor Visual: Cortar e Juntar")
+st.title("✂️ Editor Visual: Cortar e Juntar")
 
 # --- GERENCIAMENTO DE MEMÓRIA ---
 if 'pedacos' not in st.session_state:
     st.session_state.pedacos = {}
-if 'corte_contador' not in st.session_state:
-    st.session_state.corte_contador = 1
+if 'id_corte' not in st.session_state:
+    st.session_state.id_corte = 1
 if 'last_coords' not in st.session_state:
     st.session_state.last_coords = None
 if 'ultimo_upload' not in st.session_state:
@@ -19,7 +19,7 @@ if 'ultimo_upload' not in st.session_state:
 # ==========================================
 # ABAS DO EDITOR
 # ==========================================
-aba_cortar, aba_juntar = st.tabs(["Cortar Imagem", "Juntar Imagens"])
+aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"])
 
 # ==========================================
 # ABA 1: CORTAR
@@ -29,12 +29,10 @@ with aba_cortar:
     
     arquivo_upload = st.file_uploader("Upload da imagem gigante", type=["png", "jpg", "jpeg"], key="up_cortar")
 
-    # NOVA LÓGICA DE UPLOAD: Percebe quando você manda um arquivo diferente
     if arquivo_upload is not None and arquivo_upload.name != st.session_state.ultimo_upload:
         imagem = Image.open(arquivo_upload).convert("RGBA")
         nome_original = arquivo_upload.name.rsplit('.', 1)[0]
         
-        # Se você upar a mesma imagem de novo, ele adiciona um número pra não dar erro
         nome_final = nome_original
         contador = 1
         while nome_final in st.session_state.pedacos:
@@ -44,7 +42,6 @@ with aba_cortar:
         st.session_state.pedacos[nome_final] = imagem
         st.session_state.ultimo_upload = arquivo_upload.name
         
-        # Já joga a imagem nova que acabou de subir direto pra mesa de corte!
         st.session_state.imagem_foco = nome_final 
         st.session_state.last_coords = None
         if "num_pos" in st.session_state: 
@@ -55,7 +52,7 @@ with aba_cortar:
         st.divider()
         
         # GALERIA MINIATURAS
-        st.markdown("### Galeria de Cortes")
+        st.markdown("### 🖼️ Galeria de Cortes")
         colunas_galeria = st.columns(8) 
         
         for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
@@ -100,7 +97,7 @@ with aba_cortar:
             imagem_atual = st.session_state.pedacos[nome_selecionado]
             largura, altura = imagem_atual.size
             
-            direcao = st.radio("Direção:", ["Horizontal ↕️", "Vertical ↔️"])
+            direcao = st.radio("Direção:", ["Horizontal ↔️", "Vertical ↕️"])
             posicao_max = altura if "Horizontal" in direcao else largura
             
             if "num_pos" not in st.session_state:
@@ -120,18 +117,20 @@ with aba_cortar:
                 parte1 = imagem_atual.crop(box1)
                 parte2 = imagem_atual.crop(box2)
                 
-                base_nome = nome_selecionado.replace("_resto", "").split("_corte")[0]
+                # NOMEAÇÃO INFALÍVEL COM CONTADOR GLOBAL
+                nome_corte = f"Corte_{st.session_state.id_corte}"
+                st.session_state.id_corte += 1
+                nome_resto = "Resto"
                 
-                nome_p1 = f"{base_nome}_corte{st.session_state.corte_contador}"
-                nome_p2 = f"{base_nome}_resto"
+                st.session_state.pedacos[nome_corte] = parte1
+                st.session_state.pedacos[nome_resto] = parte2
                 
-                st.session_state.pedacos[nome_p1] = parte1
-                st.session_state.pedacos[nome_p2] = parte2
-                st.session_state.corte_contador += 1
+                # Apaga a imagem que acabou de ser cortada (seja a original ou o Resto antigo)
+                if nome_selecionado in st.session_state.pedacos:
+                    del st.session_state.pedacos[nome_selecionado]
                 
-                del st.session_state.pedacos[nome_selecionado]
-                
-                st.session_state.imagem_foco = nome_p2
+                # Deixa o "Resto" selecionado automaticamente para o próximo corte
+                st.session_state.imagem_foco = nome_resto
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
                 st.rerun()
@@ -143,8 +142,8 @@ with aba_cortar:
         with col2:
             st.subheader("Pré-visualização do Corte")
             
-            modo_view = st.radio("Modo de tela:", ["Ajustar pro Celular", "Tamanho Real (100% Preciso)"], horizontal=True)
-            st.caption("Clique no quadro onde deseja cortar.")
+            modo_view = st.radio("Modo de tela:", ["📱 Ajustar pro Celular", "💻 Tamanho Real (100% Preciso)"], horizontal=True)
+            st.caption("👆 Clique no quadro onde deseja cortar.")
             
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
@@ -185,7 +184,7 @@ with aba_cortar:
             st.number_input("Ajuste fino (px):", min_value=1, max_value=posicao_max - 1, key="num_pos")
 
 # ==========================================
-# ABA 2: JUNTAR (NOVA E INDEPENDENTE)
+# ABA 2: JUNTAR
 # ==========================================
 with aba_juntar:
     st.subheader("🧩 Juntar Imagens Externas")

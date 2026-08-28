@@ -4,7 +4,7 @@ import io
 from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.set_page_config(page_title="Editor Visual", layout="wide")
-st.title("✂️ Editor de Webtoons/Imagens")
+st.title("✂️ Editor Visual: Cortar e Juntar")
 
 # --- GERENCIAMENTO DE MEMÓRIA ---
 if 'pedacos' not in st.session_state:
@@ -25,24 +25,23 @@ if len(st.session_state.pedacos) > 0:
     st.divider()
     
     # ==========================================
-    # 1. GALERIA (Miniaturas no topo - BEM PEQUENAS)
+    # 1. GALERIA MINIATURAS (No topo, bem pequenas)
     # ==========================================
     st.markdown("### 🖼️ Galeria")
     
-    # 8 colunas garantem que as imagens fiquem bem pequenas e organizadas
+    # 8 colunas garantem que as imagens fiquem minúsculas, economizando espaço
     colunas_galeria = st.columns(8) 
     
     for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
         with colunas_galeria[i % 8]:
-            # Criamos uma miniatura quadrada perfeita pegando o topo da imagem
             w, h = img.size
             tamanho_corte = min(w, h, 300) 
-            thumb = img.crop((0, 0, w, tamanho_corte)) # Corta um quadrado
-            thumb.thumbnail((120, 120)) # Reduz para ficar "mini"
+            thumb = img.crop((0, 0, w, tamanho_corte)) # Pega só o topo pra ficar quadrado
+            thumb.thumbnail((120, 120))
             
             st.image(thumb, caption=f"{w}x{h}px", use_container_width=True)
             
-            # Botões lado a lado apenas com emojis para economizar espaço vertical
+            # Botões de emoji lado a lado
             c1, c2 = st.columns(2)
             with c1:
                 if st.button("✂️", key=f"edit_{nome}", help="Cortar esta imagem"):
@@ -84,6 +83,7 @@ if len(st.session_state.pedacos) > 0:
             else:
                 st.session_state.num_pos = max(1, min(st.session_state.num_pos, posicao_max - 1))
             
+            # Placeholder previne o erro de State do Streamlit
             placeholder_input = st.empty()
             
             if st.button("Fazer o Corte!", type="primary"):
@@ -97,6 +97,7 @@ if len(st.session_state.pedacos) > 0:
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = imagem_atual.crop(box2)
                 del st.session_state.pedacos[nome_selecionado]
                 
+                # Deixa a sobra pronta pra você continuar fatiando
                 st.session_state.select_corte = f"{nome_selecionado}_B"
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
@@ -105,39 +106,28 @@ if len(st.session_state.pedacos) > 0:
         with col2:
             st.subheader("Pré-visualização (Clique preciso)")
             
-            # TRUQUE DE MESTRE PARA PRECISÃO E VELOCIDADE:
-            # Reduzimos a imagem no servidor ANTES de mandar para o navegador.
-            largura_maxima = 500
-            fator_escala = largura_maxima / largura if largura > largura_maxima else 1.0
-            
-            largura_preview = int(largura * fator_escala)
-            altura_preview = int(altura * fator_escala)
-            
-            preview_leve = imagem_atual.resize((largura_preview, altura_preview), Image.Resampling.LANCZOS)
-            draw = ImageDraw.Draw(preview_leve)
-            
-            posicao_desenho_preview = int(st.session_state.num_pos * fator_escala)
+            # Usando a imagem em qualidade MÁXIMA para não perder a precisão
+            preview = imagem_atual.copy()
+            draw = ImageDraw.Draw(preview)
+            posicao_desenho = st.session_state.num_pos
             
             if "Vertical" in direcao:
-                draw.line([(posicao_desenho_preview, 0), (posicao_desenho_preview, altura_preview)], fill="red", width=3)
+                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=6)
             else:
-                draw.line([(0, posicao_desenho_preview), (largura_preview, posicao_desenho_preview)], fill="red", width=3)
+                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
             
-            # Mostra a imagem leve (não vai travar e o navegador entende a proporção perfeitamente)
+            # O use_column_width=True espreme visualmente pro celular, 
+            # mas mapeia a coordenada pro tamanho gigante perfeitamente.
             coords = streamlit_image_coordinates(
-                preview_leve, 
+                preview, 
                 key=f"click_{nome_selecionado}",
                 use_column_width=True 
             )
             
             if coords is not None and coords != st.session_state.last_coords:
                 st.session_state.last_coords = coords
-                click_pos_preview = coords['y'] if "Horizontal" in direcao else coords['x']
-                
-                # Desfaz a escala matematicamente para achar o pixel exato da imagem gigante
-                click_pos_real = int(click_pos_preview / fator_escala)
-                
-                st.session_state.num_pos = max(1, min(click_pos_real, posicao_max - 1))
+                click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
+                st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
                 st.rerun()
 
         with placeholder_input:

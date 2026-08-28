@@ -13,7 +13,6 @@ if 'pedacos' not in st.session_state:
 if 'contador_juncao' not in st.session_state:
     st.session_state.contador_juncao = 1
     
-# Usado para guardar o último clique e impedir que o Streamlit fique em loop
 if 'last_coords' not in st.session_state:
     st.session_state.last_coords = None
 
@@ -27,21 +26,54 @@ if arquivo_upload is not None and len(st.session_state.pedacos) == 0:
 if len(st.session_state.pedacos) > 0:
     st.divider()
     
-    aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"])
+    # ==========================================
+    # 1. GALERIA (Miniaturas no topo)
+    # ==========================================
+    st.subheader("🖼️ Suas Imagens")
+    colunas_galeria = st.columns(4) # Exibe 4 colunas (fica responsivo no celular)
+    
+    for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
+        with colunas_galeria[i % 4]:
+            st.image(img, caption=f"{nome} ({img.size[0]}x{img.size[1]} px)", use_container_width=True)
+            
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("✂️ Cortar", key=f"edit_{nome}", use_container_width=True):
+                    # Define a imagem como a principal para corte e limpa posições antigas
+                    st.session_state.select_corte = nome
+                    st.session_state.last_coords = None
+                    if "num_pos" in st.session_state:
+                        del st.session_state.num_pos
+                    st.rerun()
+            with c2:
+                buf = io.BytesIO()
+                img.save(buf, format="PNG")
+                st.download_button("⬇️ Baixar", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}", use_container_width=True)
+
+    st.divider()
     
     # ==========================================
-    # ABA 1: CORTAR (Agora sem erros de Session State)
+    # 2. ABAS DE EDIÇÃO
     # ==========================================
+    aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"])
+    
     with aba_cortar:
         col1, col2 = st.columns([1, 2])
         
         with col1:
             st.subheader("Controles de Corte")
+            
+            # Conecta o Selectbox com os cliques da galeria
+            lista_nomes = list(st.session_state.pedacos.keys())
+            if "select_corte" not in st.session_state or st.session_state.select_corte not in lista_nomes:
+                st.session_state.select_corte = lista_nomes[0]
+                
             nome_selecionado = st.selectbox(
-                "Selecione a imagem para cortar:", 
-                list(st.session_state.pedacos.keys()),
+                "Imagem na mesa de trabalho:", 
+                lista_nomes,
                 key="select_corte"
             )
+            
             imagem_atual = st.session_state.pedacos[nome_selecionado]
             largura, altura = imagem_atual.size
             
@@ -49,19 +81,14 @@ if len(st.session_state.pedacos) > 0:
             
             posicao_max = altura if "Horizontal" in direcao else largura
             
-            # Checa se o número de corte atual faz sentido para a imagem selecionada. 
-            # Se não existir ou for maior que a imagem (ex: trocou de imagem grande pra pequena), reseta pro meio.
             if "num_pos" not in st.session_state:
                 st.session_state.num_pos = posicao_max // 2
             else:
                 st.session_state.num_pos = max(1, min(st.session_state.num_pos, posicao_max - 1))
             
-            # TRUQUE MÁGICO: Cria um "espaço reservado" para a caixa de input. 
-            # Não desenhamos ela agora para não estourar o erro do Streamlit.
             placeholder_input = st.empty()
             
             if st.button("Fazer o Corte!", type="primary"):
-                # Pega a posição diretamente da memória onde o clique salvou
                 posicao = st.session_state.num_pos
                 
                 if "Vertical" in direcao:
@@ -74,20 +101,21 @@ if len(st.session_state.pedacos) > 0:
                 
                 st.session_state.pedacos[f"{nome_selecionado}_A"] = parte1
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = parte2
+                
                 del st.session_state.pedacos[nome_selecionado]
                 
-                # Limpa a memória do último clique para as novas partes
+                # Deixa a "Parte B" (o resto do arquivo) já selecionada pra continuar cortando rápido
+                st.session_state.select_corte = f"{nome_selecionado}_B"
                 st.session_state.last_coords = None 
+                del st.session_state.num_pos
                 st.rerun()
 
         with col2:
-            st.subheader("Pré-visualização (Clique para marcar)")
-            st.caption("👆 Passe o mouse e clique no quadro para posicionar a linha vermelha.")
+            st.subheader("Pré-visualização")
+            st.caption("👆 Clique na imagem para posicionar a linha. O tamanho já foi ajustado para telas menores!")
             
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
-            
-            # Puxa onde a linha deve ser desenhada
             posicao_desenho = st.session_state.num_pos
             
             if "Vertical" in direcao:
@@ -95,31 +123,27 @@ if len(st.session_state.pedacos) > 0:
             else:
                 draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
             
-            # Processa o clique do usuário na imagem ANTES de desenhar o input de números
-            coords = streamlit_image_coordinates(preview, key=f"click_{nome_selecionado}")
+            # Aqui está o truque pro celular: use_column_width=True aperta a imagem pra caber na tela
+            coords = streamlit_image_coordinates(
+                preview, 
+                key=f"click_{nome_selecionado}",
+                use_column_width=True 
+            )
             
-            # Se o usuário clicou em um lugar novo:
             if coords is not None and coords != st.session_state.last_coords:
                 st.session_state.last_coords = coords
                 click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
-                
-                # Salva o novo local do clique na memória e recarrega a página
                 st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
                 st.rerun()
 
-        # Agora sim! Desenhamos o Input de Números preenchendo aquele espaço vazio que deixamos na coluna 1.
-        # Como ele é desenhado por último, ele não dá conflito com a atualização do clique da imagem.
         with placeholder_input:
             st.number_input(
-                "Posição do corte (Digite ou clique na imagem):", 
+                "Posição exata do corte (px):", 
                 min_value=1, 
                 max_value=posicao_max - 1,
-                key="num_pos" # Como tem a mesma chave da memória, ele sincroniza automaticamente.
+                key="num_pos"
             )
 
-    # ==========================================
-    # ABA 2: JUNTAR (Inalterada)
-    # ==========================================
     with aba_juntar:
         col_j1, col_j2 = st.columns([1, 2])
         
@@ -166,28 +190,6 @@ if len(st.session_state.pedacos) > 0:
                 st.info("Você precisa ter pelo menos duas imagens na galeria para poder juntá-las.")
 
     st.divider()
-    
-    # ==========================================
-    # GALERIA DE DOWNLOADS
-    # ==========================================
-    st.subheader("Sua Galeria (Imagens Prontas)")
-    colunas_galeria = st.columns(3)
-    
-    for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
-        with colunas_galeria[i % 3]:
-            st.image(img, caption=f"{nome} ({img.size[0]}x{img.size[1]} px)", use_container_width=True)
-            
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            
-            st.download_button(
-                label=f"Baixar {nome}",
-                data=buf.getvalue(),
-                file_name=f"{nome}.png",
-                mime="image/png",
-                key=f"dl_{nome}"
-            )
-            
     if st.button("Limpar Tudo e Começar de Novo", type="secondary"):
-        st.session_state.pedacos = {}
+        st.session_state.clear()
         st.rerun()

@@ -43,14 +43,15 @@ if len(st.session_state.pedacos) > 0:
             c1, c2 = st.columns(2)
             with c1:
                 if st.button("✂️", key=f"edit_{nome}", help="Cortar esta imagem"):
-                    st.session_state.select_corte = nome
+                    # Usamos a variável de estado neutra em vez da chave do widget
+                    st.session_state.imagem_foco = nome
                     st.session_state.last_coords = None
                     if "num_pos" in st.session_state: del st.session_state.num_pos
                     st.rerun()
             with c2:
                 buf = io.BytesIO()
                 img.save(buf, format="PNG")
-                st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}")
+                st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}", help="Baixar")
 
     st.divider()
     
@@ -66,14 +67,26 @@ if len(st.session_state.pedacos) > 0:
             st.subheader("Controle")
             
             lista_nomes = list(st.session_state.pedacos.keys())
-            if "select_corte" not in st.session_state or st.session_state.select_corte not in lista_nomes:
-                st.session_state.select_corte = lista_nomes[0]
+            
+            # Controle de estado desvinculado (evita o erro do Streamlit)
+            if "imagem_foco" not in st.session_state or st.session_state.imagem_foco not in lista_nomes:
+                st.session_state.imagem_foco = lista_nomes[0]
                 
-            nome_selecionado = st.selectbox("Imagem na mesa:", lista_nomes, key="select_corte")
+            index_foco = lista_nomes.index(st.session_state.imagem_foco)
+                
+            nome_selecionado = st.selectbox(
+                "Imagem na mesa:", 
+                lista_nomes, 
+                index=index_foco 
+                # Retiramos o key="select_corte" para poder mudar dinamicamente sem travar
+            )
+            
+            st.session_state.imagem_foco = nome_selecionado
+            
             imagem_atual = st.session_state.pedacos[nome_selecionado]
             largura, altura = imagem_atual.size
             
-            direcao = st.radio("Direção:", ["Horizontal ↔️ (Cima/Baixo)", "Vertical ↕️ (Esquerda/Direita)"])
+            direcao = st.radio("Direção:", ["Horizontal ↔️", "Vertical ↕️"])
             posicao_max = altura if "Horizontal" in direcao else largura
             
             if "num_pos" not in st.session_state:
@@ -83,11 +96,6 @@ if len(st.session_state.pedacos) > 0:
             
             placeholder_input = st.empty()
             
-            # --- NOVO: Controle de Zoom para celular não quebrar a matemática! ---
-            st.markdown("---")
-            zoom = st.slider("🔍 Ajustar tamanho da imagem para caber na sua tela:", min_value=150, max_value=1000, value=350, step=50)
-            st.caption("Deixe em ~350 para caber certinho no celular sem vazar para os lados!")
-
             if st.button("Fazer o Corte!", type="primary"):
                 posicao = st.session_state.num_pos
                 if "Vertical" in direcao:
@@ -99,7 +107,8 @@ if len(st.session_state.pedacos) > 0:
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = imagem_atual.crop(box2)
                 del st.session_state.pedacos[nome_selecionado]
                 
-                st.session_state.select_corte = f"{nome_selecionado}_B"
+                # Joga a "Sobra" (Parte B) para a tela pra continuar cortando as tiras
+                st.session_state.imagem_foco = f"{nome_selecionado}_B"
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
                 st.rerun()
@@ -107,40 +116,29 @@ if len(st.session_state.pedacos) > 0:
         with col2:
             st.subheader("Pré-visualização (Clique preciso)")
             
-            # MATEMÁTICA CORRETA: Redimensionamos no Python, sabemos exatamente a escala.
-            fator = zoom / largura if largura > zoom else 1.0
-            
-            largura_preview = max(1, int(largura * fator))
-            altura_preview = max(1, int(altura * fator))
-            
-            # NEAREST é ultrarrápido, ideal para pré-visualizar sem travar no clique
-            preview = imagem_atual.resize((largura_preview, altura_preview), Image.NEAREST)
+            preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
-            posicao_desenho = int(st.session_state.num_pos * fator)
+            posicao_desenho = st.session_state.num_pos
             
             if "Vertical" in direcao:
-                draw.line([(posicao_desenho, 0), (posicao_desenho, altura_preview)], fill="red", width=3)
+                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=6)
             else:
-                draw.line([(0, posicao_desenho), (largura_preview, posicao_desenho)], fill="red", width=3)
+                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
             
-            # Aqui removi o comando que causou o bug do navegador. Agora o clique é 100% puro!
             coords = streamlit_image_coordinates(
                 preview, 
-                key=f"click_{nome_selecionado}"
+                key=f"click_{nome_selecionado}",
+                use_column_width=True 
             )
             
             if coords is not None and coords != st.session_state.last_coords:
                 st.session_state.last_coords = coords
-                click_pos_preview = coords['y'] if "Horizontal" in direcao else coords['x']
-                
-                # Converte a coordenada da tela do celular de volta pro pixel real da imagem de 15.000px
-                click_pos_real = int(click_pos_preview / fator)
-                
-                st.session_state.num_pos = max(1, min(click_pos_real, posicao_max - 1))
+                click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
+                st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
                 st.rerun()
 
         with placeholder_input:
-            st.number_input("Ajuste fino do Pixel Original:", min_value=1, max_value=posicao_max - 1, key="num_pos")
+            st.number_input("Ajuste fino do Pixel:", min_value=1, max_value=posicao_max - 1, key="num_pos")
 
     # ==========================================
     # ABA JUNTAR

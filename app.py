@@ -13,6 +13,8 @@ if 'corte_contador' not in st.session_state:
     st.session_state.corte_contador = 1
 if 'last_coords' not in st.session_state:
     st.session_state.last_coords = None
+if 'ultimo_upload' not in st.session_state:
+    st.session_state.ultimo_upload = None
 
 # ==========================================
 # ABAS DO EDITOR
@@ -24,13 +26,30 @@ aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"]
 # ==========================================
 with aba_cortar:
     st.subheader("1. Envie a imagem para cortar")
+    
     arquivo_upload = st.file_uploader("Upload da imagem gigante", type=["png", "jpg", "jpeg"], key="up_cortar")
 
-    if arquivo_upload is not None and len(st.session_state.pedacos) == 0:
+    # NOVA LÓGICA DE UPLOAD: Percebe quando você manda um arquivo diferente
+    if arquivo_upload is not None and arquivo_upload.name != st.session_state.ultimo_upload:
         imagem = Image.open(arquivo_upload).convert("RGBA")
-        # Pega o nome do arquivo original tirando o ".png" ou ".jpg"
         nome_original = arquivo_upload.name.rsplit('.', 1)[0]
-        st.session_state.pedacos[nome_original] = imagem
+        
+        # Se você upar a mesma imagem de novo, ele adiciona um número pra não dar erro
+        nome_final = nome_original
+        contador = 1
+        while nome_final in st.session_state.pedacos:
+            nome_final = f"{nome_original}_v{contador}"
+            contador += 1
+            
+        st.session_state.pedacos[nome_final] = imagem
+        st.session_state.ultimo_upload = arquivo_upload.name
+        
+        # Já joga a imagem nova que acabou de subir direto pra mesa de corte!
+        st.session_state.imagem_foco = nome_final 
+        st.session_state.last_coords = None
+        if "num_pos" in st.session_state: 
+            del st.session_state.num_pos
+        st.rerun()
 
     if len(st.session_state.pedacos) > 0:
         st.divider()
@@ -101,8 +120,6 @@ with aba_cortar:
                 parte1 = imagem_atual.crop(box1)
                 parte2 = imagem_atual.crop(box2)
                 
-                # NOMEAÇÃO INTELIGENTE
-                # Puxa a raiz do nome (ex: se era "cap10_resto", ele puxa "cap10")
                 base_nome = nome_selecionado.replace("_resto", "").split("_corte")[0]
                 
                 nome_p1 = f"{base_nome}_corte{st.session_state.corte_contador}"
@@ -114,15 +131,13 @@ with aba_cortar:
                 
                 del st.session_state.pedacos[nome_selecionado]
                 
-                # Seleciona automaticamente o "_resto" para você continuar fatiando a tira!
                 st.session_state.imagem_foco = nome_p2
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
                 st.rerun()
 
             if st.button("🗑️ Limpar Tudo e Recomeçar", type="secondary"):
-                st.session_state.pedacos = {}
-                st.session_state.corte_contador = 1
+                st.session_state.clear()
                 st.rerun()
 
         with col2:
@@ -176,7 +191,6 @@ with aba_juntar:
     st.subheader("🧩 Juntar Imagens Externas")
     st.markdown("Faça o upload de **múltiplas imagens** aqui para colá-las em um único arquivo comprido.")
     
-    # Upload que aceita vários arquivos de uma vez!
     arquivos_juntar = st.file_uploader(
         "Selecione as imagens para juntar:", 
         type=["png", "jpg", "jpeg"], 
@@ -189,11 +203,9 @@ with aba_juntar:
         
         if st.button("Juntar Todas as Imagens!", type="primary"):
             
-            # Ordena os arquivos por nome (garante que img_01 venha antes de img_02)
             arquivos_juntar = sorted(arquivos_juntar, key=lambda x: x.name)
             imagens_juntar = [Image.open(f).convert("RGBA") for f in arquivos_juntar]
             
-            # Matemática para criar a "tira" gigante
             if "embaixo" in direcao_juntar:
                 w_final = max(img.width for img in imagens_juntar)
                 h_final = sum(img.height for img in imagens_juntar)
@@ -213,7 +225,6 @@ with aba_juntar:
             
             st.success("Tira gerada com sucesso! Veja a prévia abaixo e clique para baixar.")
             
-            # Mostra uma miniatura pra não travar a tela
             largura_preview = min(w_final, 600)
             fator_preview = largura_preview / w_final
             altura_preview = int(h_final * fator_preview)
@@ -221,7 +232,6 @@ with aba_juntar:
             
             st.image(preview_junta, caption=f"Imagem Final ({w_final}x{h_final} px)")
             
-            # Botão de download
             buf_junta = io.BytesIO()
             nova_imagem.save(buf_junta, format="PNG")
             st.download_button(

@@ -29,19 +29,17 @@ if len(st.session_state.pedacos) > 0:
     # ==========================================
     st.markdown("### 🖼️ Galeria")
     
-    # 8 colunas garantem que as imagens fiquem minúsculas, economizando espaço
     colunas_galeria = st.columns(8) 
     
     for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
         with colunas_galeria[i % 8]:
             w, h = img.size
             tamanho_corte = min(w, h, 300) 
-            thumb = img.crop((0, 0, w, tamanho_corte)) # Pega só o topo pra ficar quadrado
+            thumb = img.crop((0, 0, w, tamanho_corte))
             thumb.thumbnail((120, 120))
             
             st.image(thumb, caption=f"{w}x{h}px", use_container_width=True)
             
-            # Botões de emoji lado a lado
             c1, c2 = st.columns(2)
             with c1:
                 if st.button("✂️", key=f"edit_{nome}", help="Cortar esta imagem"):
@@ -52,7 +50,7 @@ if len(st.session_state.pedacos) > 0:
             with c2:
                 buf = io.BytesIO()
                 img.save(buf, format="PNG")
-                st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}", help="Baixar")
+                st.download_button("⬇️", data=buf.getvalue(), file_name=f"{nome}.png", mime="image/png", key=f"dl_{nome}")
 
     st.divider()
     
@@ -75,7 +73,7 @@ if len(st.session_state.pedacos) > 0:
             imagem_atual = st.session_state.pedacos[nome_selecionado]
             largura, altura = imagem_atual.size
             
-            direcao = st.radio("Direção:", ["Horizontal ↔️", "Vertical ↕️"])
+            direcao = st.radio("Direção:", ["Horizontal ↔️ (Cima/Baixo)", "Vertical ↕️ (Esquerda/Direita)"])
             posicao_max = altura if "Horizontal" in direcao else largura
             
             if "num_pos" not in st.session_state:
@@ -83,9 +81,13 @@ if len(st.session_state.pedacos) > 0:
             else:
                 st.session_state.num_pos = max(1, min(st.session_state.num_pos, posicao_max - 1))
             
-            # Placeholder previne o erro de State do Streamlit
             placeholder_input = st.empty()
             
+            # --- NOVO: Controle de Zoom para celular não quebrar a matemática! ---
+            st.markdown("---")
+            zoom = st.slider("🔍 Ajustar tamanho da imagem para caber na sua tela:", min_value=150, max_value=1000, value=350, step=50)
+            st.caption("Deixe em ~350 para caber certinho no celular sem vazar para os lados!")
+
             if st.button("Fazer o Corte!", type="primary"):
                 posicao = st.session_state.num_pos
                 if "Vertical" in direcao:
@@ -97,7 +99,6 @@ if len(st.session_state.pedacos) > 0:
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = imagem_atual.crop(box2)
                 del st.session_state.pedacos[nome_selecionado]
                 
-                # Deixa a sobra pronta pra você continuar fatiando
                 st.session_state.select_corte = f"{nome_selecionado}_B"
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
@@ -106,32 +107,40 @@ if len(st.session_state.pedacos) > 0:
         with col2:
             st.subheader("Pré-visualização (Clique preciso)")
             
-            # Usando a imagem em qualidade MÁXIMA para não perder a precisão
-            preview = imagem_atual.copy()
+            # MATEMÁTICA CORRETA: Redimensionamos no Python, sabemos exatamente a escala.
+            fator = zoom / largura if largura > zoom else 1.0
+            
+            largura_preview = max(1, int(largura * fator))
+            altura_preview = max(1, int(altura * fator))
+            
+            # NEAREST é ultrarrápido, ideal para pré-visualizar sem travar no clique
+            preview = imagem_atual.resize((largura_preview, altura_preview), Image.NEAREST)
             draw = ImageDraw.Draw(preview)
-            posicao_desenho = st.session_state.num_pos
+            posicao_desenho = int(st.session_state.num_pos * fator)
             
             if "Vertical" in direcao:
-                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=6)
+                draw.line([(posicao_desenho, 0), (posicao_desenho, altura_preview)], fill="red", width=3)
             else:
-                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
+                draw.line([(0, posicao_desenho), (largura_preview, posicao_desenho)], fill="red", width=3)
             
-            # O use_column_width=True espreme visualmente pro celular, 
-            # mas mapeia a coordenada pro tamanho gigante perfeitamente.
+            # Aqui removi o comando que causou o bug do navegador. Agora o clique é 100% puro!
             coords = streamlit_image_coordinates(
                 preview, 
-                key=f"click_{nome_selecionado}",
-                use_column_width=True 
+                key=f"click_{nome_selecionado}"
             )
             
             if coords is not None and coords != st.session_state.last_coords:
                 st.session_state.last_coords = coords
-                click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
-                st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
+                click_pos_preview = coords['y'] if "Horizontal" in direcao else coords['x']
+                
+                # Converte a coordenada da tela do celular de volta pro pixel real da imagem de 15.000px
+                click_pos_real = int(click_pos_preview / fator)
+                
+                st.session_state.num_pos = max(1, min(click_pos_real, posicao_max - 1))
                 st.rerun()
 
         with placeholder_input:
-            st.number_input("Ajuste fino do Pixel:", min_value=1, max_value=posicao_max - 1, key="num_pos")
+            st.number_input("Ajuste fino do Pixel Original:", min_value=1, max_value=posicao_max - 1, key="num_pos")
 
     # ==========================================
     # ABA JUNTAR

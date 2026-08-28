@@ -43,7 +43,6 @@ if len(st.session_state.pedacos) > 0:
             c1, c2 = st.columns(2)
             with c1:
                 if st.button("✂️", key=f"edit_{nome}", help="Cortar esta imagem"):
-                    # Usamos a variável de estado neutra em vez da chave do widget
                     st.session_state.imagem_foco = nome
                     st.session_state.last_coords = None
                     if "num_pos" in st.session_state: del st.session_state.num_pos
@@ -68,7 +67,6 @@ if len(st.session_state.pedacos) > 0:
             
             lista_nomes = list(st.session_state.pedacos.keys())
             
-            # Controle de estado desvinculado (evita o erro do Streamlit)
             if "imagem_foco" not in st.session_state or st.session_state.imagem_foco not in lista_nomes:
                 st.session_state.imagem_foco = lista_nomes[0]
                 
@@ -78,9 +76,7 @@ if len(st.session_state.pedacos) > 0:
                 "Imagem na mesa:", 
                 lista_nomes, 
                 index=index_foco 
-                # Retiramos o key="select_corte" para poder mudar dinamicamente sem travar
             )
-            
             st.session_state.imagem_foco = nome_selecionado
             
             imagem_atual = st.session_state.pedacos[nome_selecionado]
@@ -107,38 +103,61 @@ if len(st.session_state.pedacos) > 0:
                 st.session_state.pedacos[f"{nome_selecionado}_B"] = imagem_atual.crop(box2)
                 del st.session_state.pedacos[nome_selecionado]
                 
-                # Joga a "Sobra" (Parte B) para a tela pra continuar cortando as tiras
                 st.session_state.imagem_foco = f"{nome_selecionado}_B"
                 st.session_state.last_coords = None 
                 del st.session_state.num_pos
                 st.rerun()
 
         with col2:
-            st.subheader("Pré-visualização (Clique preciso)")
+            st.subheader("Pré-visualização do Corte")
             
+            # O Toggle mágico que salva a vida de quem edita no celular e de quem quer precisão
+            modo_view = st.radio("Modo de tela:", ["📱 Ajustar pro Celular", "💻 Tamanho Real (100% Preciso)"], horizontal=True)
+            st.caption("👆 Clique no quadrinho onde deseja cortar. A linha vermelha vai pular para onde você clicou!")
+            
+            # 1. Desenhamos a linha na imagem original em tamanho real
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
             posicao_desenho = st.session_state.num_pos
             
             if "Vertical" in direcao:
-                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=6)
+                draw.line([(posicao_desenho, 0), (posicao_desenho, altura)], fill="red", width=8)
             else:
-                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=6)
+                draw.line([(0, posicao_desenho), (largura, posicao_desenho)], fill="red", width=8)
             
+            # 2. Aplicamos a matemática correta se estiver no celular
+            if "Celular" in modo_view:
+                largura_alvo = 350 # Largura média da tela de um celular
+                if largura > largura_alvo:
+                    fator = largura_alvo / largura
+                    l_nova = largura_alvo
+                    a_nova = int(altura * fator)
+                    preview_render = preview.resize((l_nova, a_nova), Image.Resampling.LANCZOS)
+                else:
+                    fator = 1.0
+                    preview_render = preview
+            else:
+                fator = 1.0
+                preview_render = preview
+
+            # Exibe a imagem interativa SEM o comando use_column_width para o navegador não bugar os cliques
             coords = streamlit_image_coordinates(
-                preview, 
-                key=f"click_{nome_selecionado}",
-                use_column_width=True 
+                preview_render, 
+                key=f"click_{nome_selecionado}_{modo_view}"
             )
             
+            # Pega o clique e converte perfeitamente para a proporção original
             if coords is not None and coords != st.session_state.last_coords:
                 st.session_state.last_coords = coords
                 click_pos = coords['y'] if "Horizontal" in direcao else coords['x']
-                st.session_state.num_pos = max(1, min(click_pos, posicao_max - 1))
+                
+                # Desfaz a matemática do zoom para achar o pixel gigante exato
+                click_real = int(click_pos / fator)
+                st.session_state.num_pos = max(1, min(click_real, posicao_max - 1))
                 st.rerun()
 
         with placeholder_input:
-            st.number_input("Ajuste fino do Pixel:", min_value=1, max_value=posicao_max - 1, key="num_pos")
+            st.number_input("Ajuste fino (1 em 1 pixel):", min_value=1, max_value=posicao_max - 1, key="num_pos")
 
     # ==========================================
     # ABA JUNTAR

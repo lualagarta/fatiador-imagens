@@ -4,7 +4,7 @@ import io
 from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.set_page_config(page_title="Editor Visual", layout="wide")
-st.title("✂️ Editor Visual: Cortar e Juntar")
+st.title("Editor Visual: Cortar e Juntar")
 
 # --- GERENCIAMENTO DE MEMÓRIA ---
 if 'pedacos' not in st.session_state:

@@ -19,7 +19,7 @@ if 'ultimo_upload' not in st.session_state:
 # ==========================================
 # ABAS DO EDITOR
 # ==========================================
-aba_cortar, aba_juntar = st.tabs(["✂️ Cortar Imagem", "🧩 Juntar Imagens"])
+aba_cortar, aba_juntar = st.tabs(["Cortar Imagem", "Juntar Imagens"])
 
 # ==========================================
 # ABA 1: CORTAR
@@ -55,7 +55,7 @@ with aba_cortar:
         st.divider()
         
         # GALERIA MINIATURAS
-        st.markdown("### 🖼️ Galeria de Cortes")
+        st.markdown("### Galeria de Cortes")
         colunas_galeria = st.columns(8) 
         
         for i, (nome, img) in enumerate(st.session_state.pedacos.items()):
@@ -100,7 +100,7 @@ with aba_cortar:
             imagem_atual = st.session_state.pedacos[nome_selecionado]
             largura, altura = imagem_atual.size
             
-            direcao = st.radio("Direção:", ["Horizontal ↔️", "Vertical ↕️"])
+            direcao = st.radio("Direção:", ["Horizontal ↕️", "Vertical ↔️"])
             posicao_max = altura if "Horizontal" in direcao else largura
             
             if "num_pos" not in st.session_state:
@@ -143,8 +143,8 @@ with aba_cortar:
         with col2:
             st.subheader("Pré-visualização do Corte")
             
-            modo_view = st.radio("Modo de tela:", ["📱 Ajustar pro Celular", "💻 Tamanho Real (100% Preciso)"], horizontal=True)
-            st.caption("👆 Clique no quadro onde deseja cortar.")
+            modo_view = st.radio("Modo de tela:", ["Ajustar pro Celular", "Tamanho Real (100% Preciso)"], horizontal=True)
+            st.caption("Clique no quadro onde deseja cortar.")
             
             preview = imagem_atual.copy()
             draw = ImageDraw.Draw(preview)
